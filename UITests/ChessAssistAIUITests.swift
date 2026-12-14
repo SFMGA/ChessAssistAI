@@ -52,8 +52,11 @@ final class ChessAssistAIUITests: XCTestCase {
         let toggle = app.switches["overlayToggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1")
-        toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "0")
+        // In a plain stack only the switch itself reacts, and it sits at the trailing edge of the row.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let off = NSPredicate(format: "value == '0'")
+        expectation(for: off, evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
     }
 
     func testLiveSessionsShowPolicy() {
