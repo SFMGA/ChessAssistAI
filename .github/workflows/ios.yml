@@ -20,72 +20,132 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-test:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 150
+    # Every step runs even if an earlier one failed (unless it needs that step's output),
+    # so one run reports as many problems as possible. Each step's output goes to
+    # build/logs/<n>-<step id>.log; the last step turns errors into annotations.
+    defaults:
+      run:
+        shell: bash -o pipefail -e {0}
     steps:
       - uses: actions/checkout@v4
 
       - name: Tools
         run: |
+          mkdir -p build/logs
           brew install xcodegen
           xcodebuild -version
           cmake --version
 
       - name: C++ core tests (rules, perft, Maia, books, review, vision)
+        id: core
+        if: ${{ !cancelled() }}
         run: |
-          cmake -S Packages/ChessCore -B build/core -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/core --parallel "$(sysctl -n hw.ncpu)"
-          ./build/core/chesscore_tests
-          ./build/core/maia_tests Resources/Maia
-          ./build/core/analysis_tests Resources/Openings/eco.tsv
-          ./build/core/vision_tests
+          {
+            cmake -S Packages/ChessCore -B build/core -DCMAKE_BUILD_TYPE=Release
+            cmake --build build/core --parallel "$(sysctl -n hw.ncpu)"
+            ./build/core/chesscore_tests
+            ./build/core/maia_tests Resources/Maia
+            ./build/core/analysis_tests Resources/Openings/eco.tsv
+            ./build/core/vision_tests
+          } 2>&1 | tee build/logs/1-core.log
 
       - name: Stockfish networks
-        run: bash Scripts/fetch_nets.sh
+        id: nets
+        if: ${{ !cancelled() }}
+        run: bash Scripts/fetch_nets.sh 2>&1 | tee build/logs/2-nets.log
 
       - name: Engine tests (native arm64, real searches)
-        run: bash Scripts/test_engines_native.sh
+        id: engines
+        if: ${{ !cancelled() && steps.nets.outcome == 'success' }}
+        timeout-minutes: 40
+        run: bash Scripts/test_engines_native.sh 2>&1 | tee build/logs/3-engines.log
 
       - name: Build ChessEngines.xcframework
-        run: bash Scripts/build_engines.sh
+        id: xcframework
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: bash Scripts/build_engines.sh 2>&1 | tee build/logs/4-xcframework.log
 
       - name: Swift package tests
+        id: swiftpkg
+        if: ${{ !cancelled() && steps.xcframework.outcome == 'success' }}
+        timeout-minutes: 30
         run: |
-          (cd Packages/ChessCore && swift test)
-          (cd Packages/EngineKit && CHESS_NETS_DIR="$GITHUB_WORKSPACE/Resources/Nets" RODENT_HOME="$GITHUB_WORKSPACE/Resources/Rodent" swift test)
+          {
+            (cd Packages/ChessCore && swift test)
+            (cd Packages/EngineKit && CHESS_NETS_DIR="$GITHUB_WORKSPACE/Resources/Nets" RODENT_HOME="$GITHUB_WORKSPACE/Resources/Rodent" swift test)
+          } 2>&1 | tee build/logs/5-swiftpkg.log
 
       - name: Generate Xcode project
-        run: xcodegen generate
+        id: xcodegen
+        if: ${{ !cancelled() }}
+        run: xcodegen generate 2>&1 | tee build/logs/6-xcodegen.log
+
+      - name: Pick a simulator
+        id: sim
+        if: ${{ !cancelled() && steps.xcodegen.outcome == 'success' }}
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build app and tests for the simulator
+        id: appbuild
+        if: ${{ !cancelled() && steps.xcframework.outcome == 'success' && steps.sim.outcome == 'success' }}
+        timeout-minutes: 40
+        run: |
+          xcodebuild build-for-testing -project ChessAssistAI.xcodeproj -scheme ChessAssistAI \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/logs/7-appbuild.log
 
       - name: UI tests on the simulator
+        id: uitests
+        if: ${{ !cancelled() && steps.appbuild.outcome == 'success' }}
+        timeout-minutes: 30
         run: |
-          set -o pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
-          xcodebuild test -project ChessAssistAI.xcodeproj -scheme ChessAssistAI -destination "id=$UDID" \
-            CODE_SIGNING_ALLOWED=NO | tee build/ui-tests.log
+          xcodebuild test-without-building -project ChessAssistAI.xcodeproj -scheme ChessAssistAI \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/logs/8-uitests.log
 
       - name: Unsigned IPA
+        id: ipa
+        if: ${{ !cancelled() && steps.appbuild.outcome == 'success' }}
+        timeout-minutes: 40
         run: |
-          xcodebuild archive -project ChessAssistAI.xcodeproj -scheme ChessAssistAI -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/ChessAssistAI.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          rm -rf build/Payload && mkdir -p build/Payload
-          cp -R "build/ChessAssistAI.xcarchive/Products/Applications/Chess Assist AI.app" build/Payload/
-          (cd build && zip -qry ChessAssistAI-unsigned.ipa Payload)
-          ls -l build/ChessAssistAI-unsigned.ipa
+          {
+            xcodebuild archive -project ChessAssistAI.xcodeproj -scheme ChessAssistAI -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath build/ChessAssistAI.xcarchive \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+            rm -rf build/Payload && mkdir -p build/Payload
+            cp -R "build/ChessAssistAI.xcarchive/Products/Applications/Chess Assist AI.app" build/Payload/
+            (cd build && zip -qry ChessAssistAI-unsigned.ipa Payload)
+            ls -l build/ChessAssistAI-unsigned.ipa
+          } 2>&1 | tee build/logs/9-ipa.log
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.ipa.outcome == 'success' }}
         with:
           name: ChessAssistAI-unsigned-ipa
           path: build/ChessAssistAI-unsigned.ipa
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() }}
         with:
           name: logs
-          path: build/*.log
+          path: build/logs/*.log
+
+      - name: Report errors as annotations
+        if: ${{ always() }}
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: python3 Scripts/ci_report.py build/logs
 
   signed-ipa:
     needs: build-test
