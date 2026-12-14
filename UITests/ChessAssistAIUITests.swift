@@ -40,6 +40,12 @@ final class ChessAssistAIUITests: XCTestCase {
         app.launch()
         app.tabBars.buttons["Play"].tap()
         let start = app.buttons["startGameButton"]
+        // The setup form is a lazy list: scroll until the start button is built.
+        var swipes = 0
+        while !start.exists && swipes < 6 {
+            app.swipeUp()
+            swipes += 1
+        }
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         try XCTSkipUnless(start.isEnabled, "no computer opponent available in this build")
         start.tap()
