@@ -38,6 +38,6 @@ struct FeatureStatus: Identifiable {
         .init(name: "13-class piece classifier for photos", state: .unavailable, note: "No trained model: needs a labelled photo dataset (training scripts included)."),
         .init(name: "Screen capture", state: .built, note: "Recording only, via ReplayKit broadcast extension. Needs App Group signing."),
         .init(name: "Session policy", state: .verified, note: "No live engine output for games that may involve another person."),
-        .init(name: "Swift app and UI", state: .built, note: "Written without a Swift compiler; the CI workflow compiles it and runs the Swift and UI tests. Check the latest run."),
+        .init(name: "Swift app and UI", state: .built, note: "Compiled in CI (Xcode 16.4); Swift package tests and 5 UI tests pass on the simulator. Not yet run on a device."),
     ]
 }

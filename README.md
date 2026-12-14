@@ -6,8 +6,9 @@ game on a physical board with the camera; read positions from screenshots and vi
 record games from other apps by screen capture (recording only); review games with
 classified moves, accuracy, exercises and a coach. Everything runs on the device.
 
-**State:** the C++ core and the engines are built and tested; the Swift app is written
-but has not been compiled yet. Read `DEVELOPMENT_STATUS.md` for exactly what was verified.
+**State:** everything builds and passes its tests on GitHub Actions (C++ core, engines,
+Swift packages, 5 UI tests on the simulator) and the workflow produces an unsigned IPA.
+Nothing has run on a physical device yet. Read `DEVELOPMENT_STATUS.md` for details.
 
 ## Layout
 

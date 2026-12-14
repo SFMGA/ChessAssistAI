@@ -1,20 +1,20 @@
 # Development status — Chess Assist AI
 
-Last updated: 2026-12-14. All 12 phases are implemented in code. The C++ core and the
-engines were built and tested; the Swift app has **not been compiled yet** (no Swift
-toolchain in the build workspace). The GitHub Actions workflow is the first place it will
-compile. Expect to fix some Swift compile errors on the first CI run.
+Last updated: 2026-12-14. All 12 phases are implemented in code. Everything builds and
+passes its tests on GitHub Actions (macOS 15, arm64, Xcode 16.4), and the workflow
+produces an unsigned IPA (168 MB). **Nothing has run on a physical iPhone or iPad yet.**
 
 Status words used below:
 
 - **Verified** — automated tests ran and passed (where stated).
-- **Written** — implemented, not compiled or run.
+- **Written** — implemented and compiled; no automated test checks its behaviour.
 - **Limited** — works within the stated limits.
 - **Unavailable** — not in this build, with the reason.
 
 ## What was run, where, and the result
 
-All runs: Linux x86-64, GCC 13, Release, unless stated.
+Linux runs: x86-64, GCC 13, Release. CI runs: GitHub Actions macos-15 (Apple silicon),
+Xcode 16.4.
 
 | Check | Result |
 |---|---|
@@ -27,12 +27,16 @@ All runs: Linux x86-64, GCC 13, Release, unless stated.
 | Maia inference vs lc0 v0.32.1 | maia-1100, 1500, 1900 × 20 positions (586 moves per model): 0 policy mismatches at lc0 print precision, largest value difference 0.00005 |
 | Digital recognition, synthetic screenshots | Independent positions (200 boards): board found 100 %, squares 99.55 %, whole position 73.5 %. Following games with learning (320 boards): squares 99.98 %, whole position 98.4 %. 2.1 ms per board |
 | Maia inference speed | 6.5 ms per position on the x86 test machine (not an iPhone figure) |
+| CI: C++ suites, native engine tests (arm64) | Pass |
+| CI: `ChessEngines.xcframework` (iOS device, simulator, macOS) | Builds |
+| CI: Swift package tests (`ChessCore`, `EngineKit` with real Stockfish and Rodent searches) | Pass |
+| CI: app, broadcast extension and UI tests built for the simulator | Build with no errors |
+| CI: UI tests (tabs, two-player game and PGN export, live session policy, engines and settings, FEN loading) | 5 / 5 pass |
+| CI: unsigned IPA (Release archive) | Built, 168 MB |
 
 ### Not run
 
-- Swift code: the `ChessCore` and `EngineKit` Swift wrappers, the SwiftUI app, the
-  broadcast extension, XCTest and XCUITest suites.
-- `Scripts/build_engines.sh` (needs Xcode), XcodeGen, the GitHub Actions workflow.
+- The signed-IPA job (no signing secrets yet).
 - Anything on an iPhone or iPad: speed, memory, heat, camera tracking on real boards,
   ReplayKit capture of real apps.
 - `Scripts/ml/train_piece_classifier.py` (no dataset).
@@ -66,9 +70,9 @@ All runs: Linux x86-64, GCC 13, Release, unless stated.
 | 9 | Exercises from your mistakes, hints, player profile, coach | Verified (C++) / Written (UI) | analysis_tests | Explanations only reference engine lines |
 | 9 | Guess-the-move and opening practice | Written | — | — |
 | 10 | Performance profiles, thermal and low-power throttling | Written | — | Not measured on a device |
-| 11 | XCUITest suite (5 tests), Swift unit tests (18) | Written | — | Run by CI |
+| 11 | XCUITest suite (5 tests), Swift unit tests (18) | Verified | CI | Simulator only |
 | 11 | Dependency and licence audit | Done | `THIRD_PARTY_LICENSES.md`, provenance files | — |
-| 12 | CI workflow: tests, unsigned IPA, signed IPA from secrets | Written | — | Not run yet |
+| 12 | CI workflow: tests, unsigned IPA, signed IPA from secrets | Verified (unsigned) | CI | Signed path not exercised yet |
 
 ## Session policy (fair play)
 
@@ -90,7 +94,7 @@ comes from a game that is still being played.
 
 ## Known limitations
 
-1. Swift code is uncompiled. The first CI run will show the real state.
+1. Nothing has run on a physical device; speed, memory and heat are unknown.
 2. Physical-board tracking starts from a known position and follows moves; it does not
    recognise pieces in a photo. Fast hand movements, pieces knocked over and poor light
    will cause missed or ambiguous moves (the app asks the user in those cases).
@@ -104,9 +108,8 @@ comes from a game that is still being played.
 
 ## Next steps
 
-1. Push to GitHub and read the first workflow run; fix Swift compile errors it reports.
-2. Install the unsigned IPA only after re-signing it, or add the signing secrets and use
-   the signed IPA (see `README.md`).
-3. On a device: run the engine benchmarks, play against each engine, try the camera on a
+1. Download the unsigned IPA from the latest workflow run and re-sign it, or add the
+   signing secrets so the workflow produces a signed IPA (see `README.md`).
+2. On a device: run the engine benchmarks, play against each engine, try the camera on a
    real board, and capture a game from another app.
-4. Collect a licensed photo dataset and train the piece classifier.
+3. Collect a licensed photo dataset and train the piece classifier.
