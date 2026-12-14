@@ -1,0 +1,127 @@
+# XcodeGen spec. Generate the project with:  xcodegen generate
+# Before building: Scripts/build_engines.sh (ChessEngines.xcframework) and
+# Scripts/fetch_nets.sh (Stockfish networks into Resources/Nets).
+name: ChessAssistAI
+options:
+  bundleIdPrefix: com.example.chessassist
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  ChessCore:
+    path: Packages/ChessCore
+  EngineKit:
+    path: Packages/EngineKit
+
+targets:
+  ChessAssistAI:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Resources/Maia
+        type: folder
+        buildPhase: resources
+      - path: Resources/Nets
+        type: folder
+        buildPhase: resources
+        optional: true
+      - path: Resources/Rodent
+        type: folder
+        buildPhase: resources
+      - path: Resources/Openings
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: ChessCore
+        product: ChessCore
+      - package: EngineKit
+        product: EngineKit
+      - target: BroadcastExtension
+        embed: true
+        codeSign: true
+    entitlements:
+      path: App/ChessAssistAI.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.example.chessassist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.chessassist.app
+        PRODUCT_NAME: Chess Assist AI
+        # Empty unless passed on the command line (manual signing in CI).
+        PROVISIONING_PROFILE_SPECIFIER: $(APP_PROFILE_NAME)
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Chess Assist AI
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSCameraUsageDescription: "The camera is used only to follow moves on a physical chessboard. Frames are processed on this device and never stored or sent anywhere."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Screenshots and screen recordings you choose are read to recognise chess positions on this device."
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+
+  BroadcastExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: BroadcastExtension
+      - path: App/Shared
+    dependencies:
+      - package: ChessCore
+        product: ChessCore
+      - sdk: ReplayKit.framework
+    entitlements:
+      path: BroadcastExtension/BroadcastExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.example.chessassist
+    info:
+      path: BroadcastExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Chess Assist AI Capture
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.chessassist.app.BroadcastExtension
+        PRODUCT_NAME: BroadcastExtension
+        PROVISIONING_PROFILE_SPECIFIER: $(EXTENSION_PROFILE_NAME)
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  ChessAssistAIUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ChessAssistAI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.chessassist.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ChessAssistAI
+
+schemes:
+  ChessAssistAI:
+    build:
+      targets:
+        ChessAssistAI: all
+        ChessAssistAIUITests: [test]
+    test:
+      targets:
+        - ChessAssistAIUITests

@@ -1,0 +1,152 @@
+# Builds and tests everything on a macOS runner and produces an IPA.
+#
+# Always: C++ tests, engine tests (arm64), Swift package tests, UI tests on the
+# simulator, and an UNSIGNED IPA artifact (it must be re-signed before installing).
+#
+# Signed IPA: add these repository secrets and the "signed-ipa" job runs:
+#   BUILD_CERTIFICATE_BASE64      base64 of your .p12 signing certificate
+#   P12_PASSWORD                  password of the .p12
+#   APP_PROFILE_BASE64            base64 of the app's provisioning profile
+#   EXTENSION_PROFILE_BASE64      base64 of the broadcast extension's provisioning profile
+#   KEYCHAIN_PASSWORD             any random string
+#   TEAM_ID                       your Apple Developer team ID
+#   EXPORT_METHOD                 optional: development (default), ad-hoc, app-store-connect
+# Both profiles must include the App Group group.com.example.chessassist (or change the
+# identifiers in project.yml and App/Shared/AppGroup.swift to your own).
+name: iOS
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          cmake --version
+
+      - name: C++ core tests (rules, perft, Maia, books, review, vision)
+        run: |
+          cmake -S Packages/ChessCore -B build/core -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/core --parallel "$(sysctl -n hw.ncpu)"
+          ./build/core/chesscore_tests
+          ./build/core/maia_tests Resources/Maia
+          ./build/core/analysis_tests Resources/Openings/eco.tsv
+          ./build/core/vision_tests
+
+      - name: Stockfish networks
+        run: bash Scripts/fetch_nets.sh
+
+      - name: Engine tests (native arm64, real searches)
+        run: bash Scripts/test_engines_native.sh
+
+      - name: Build ChessEngines.xcframework
+        run: bash Scripts/build_engines.sh
+
+      - name: Swift package tests
+        run: |
+          (cd Packages/ChessCore && swift test)
+          (cd Packages/EngineKit && CHESS_NETS_DIR="$GITHUB_WORKSPACE/Resources/Nets" RODENT_HOME="$GITHUB_WORKSPACE/Resources/Rodent" swift test)
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: UI tests on the simulator
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcodebuild test -project ChessAssistAI.xcodeproj -scheme ChessAssistAI -destination "id=$UDID" \
+            CODE_SIGNING_ALLOWED=NO | tee build/ui-tests.log
+
+      - name: Unsigned IPA
+        run: |
+          xcodebuild archive -project ChessAssistAI.xcodeproj -scheme ChessAssistAI -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/ChessAssistAI.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          rm -rf build/Payload && mkdir -p build/Payload
+          cp -R "build/ChessAssistAI.xcarchive/Products/Applications/Chess Assist AI.app" build/Payload/
+          (cd build && zip -qry ChessAssistAI-unsigned.ipa Payload)
+          ls -l build/ChessAssistAI-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChessAssistAI-unsigned-ipa
+          path: build/ChessAssistAI-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: build/*.log
+
+  signed-ipa:
+    needs: build-test
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      HAS_CERT: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_CERT == 'true'
+
+      - name: Skip notice
+        if: env.HAS_CERT != 'true'
+        run: echo "No signing secrets configured; only the unsigned IPA was produced."
+
+      - name: Install certificate and profiles
+        if: env.HAS_CERT == 'true'
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APP_PROFILE_BASE64: ${{ secrets.APP_PROFILE_BASE64 }}
+          EXTENSION_PROFILE_BASE64: ${{ secrets.EXTENSION_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          KEYCHAIN=$RUNNER_TEMP/signing.keychain-db
+          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $RUNNER_TEMP/cert.p12
+          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN
+          security set-keychain-settings -lut 21600 $KEYCHAIN
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN
+          security import $RUNNER_TEMP/cert.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" $KEYCHAIN
+          security list-keychain -d user -s $KEYCHAIN
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          for p in APP EXTENSION; do
+            var="${p}_PROFILE_BASE64"
+            echo -n "${!var}" | base64 --decode -o $RUNNER_TEMP/$p.mobileprovision
+            security cms -D -i $RUNNER_TEMP/$p.mobileprovision > $RUNNER_TEMP/$p.plist
+            uuid=$(plutil -extract UUID raw $RUNNER_TEMP/$p.plist)
+            name=$(plutil -extract Name raw $RUNNER_TEMP/$p.plist)
+            cp $RUNNER_TEMP/$p.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/$uuid.mobileprovision
+            echo "${p}_PROFILE_NAME=$name" >> $GITHUB_ENV
+          done
+
+      - name: Build engines, nets and project
+        if: env.HAS_CERT == 'true'
+        run: |
+          brew install xcodegen
+          bash Scripts/fetch_nets.sh
+          bash Scripts/build_engines.sh
+          xcodegen generate
+
+      - name: Archive and export signed IPA
+        if: env.HAS_CERT == 'true'
+        env:
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          EXPORT_METHOD: ${{ secrets.EXPORT_METHOD }}
+        run: |
+          TEAM_ID="$TEAM_ID" EXPORT_METHOD="${EXPORT_METHOD:-development}" bash Scripts/archive_and_export.sh
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_CERT == 'true'
+        with:
+          name: ChessAssistAI-signed-ipa
+          path: build/export/*.ipa

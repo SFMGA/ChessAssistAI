@@ -1,0 +1,21 @@
+# Positions used to check the C++ Maia implementation against lc0 v0.32.1.
+startpos |
+startpos | e2e4
+startpos | e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6
+startpos | e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f8c5 d2d3 e8g8
+startpos | d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8 g1f3 b8d7
+startpos | e2e4 d7d5 e4d5 d8d5 b1c3 d5a5
+startpos | e2e4 a7a6 e4e5 d7d5
+startpos | g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8
+startpos | g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1
+r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 |
+r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 | a2a4
+r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1 |
+rnbqkbnr/pp1ppppp/8/2pP4/8/8/PPP1PPPP/RNBQKBNR w KQkq c6 0 3 |
+rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3 |
+4k3/1P6/8/8/8/8/6p1/4K3 w - - 0 50 |
+4k3/1P6/8/8/8/8/6p1/4K3 b - - 0 50 |
+8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 |
+r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10 |
+8/8/3k4/8/8/4K3/4P3/8 w - - 37 70 |
+rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8 |
