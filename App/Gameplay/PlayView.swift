@@ -177,16 +177,17 @@ struct GameScreen: View {
     @Bindable var controller: GameController
     let onNewGame: () -> Void
     @State private var analysis: AnalysisController?
-    @State private var showEngine = false
+    @State private var showEngine = true
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
                 assistanceBanner
                 if controller.capabilities.liveEngineAnalysis || controller.state == .finished {
-                    Toggle("Show engine analysis", isOn: $showEngine)
+                    Toggle("Analysis overlay (arrows, eval bar, human move %)", isOn: $showEngine)
                         .font(.footnote)
                         .disabled(analysisEngine == nil)
+                        .accessibilityIdentifier("overlayToggle")
                 }
                 clockRow(top: true)
                 HStack(spacing: 6) {
@@ -211,6 +212,7 @@ struct GameScreen: View {
                 if let error = controller.errorText { Text(error).foregroundStyle(Theme.error).font(.footnote) }
                 controls
                 if showAnalysis, let analysis {
+                    HumanProbabilitiesView(analysis: analysis, board: controller.board)
                     AnalysisLinesView(analysis: analysis, board: controller.board)
                 }
                 Card {
@@ -234,10 +236,17 @@ struct GameScreen: View {
             }
         }
         .onAppear {
+            showEngine = services.settings.playOverlayOn
             if analysis == nil { analysis = AnalysisController(services: services) }
+            refreshAnalysis()
         }
         .onChange(of: controller.board.revision) { _, _ in refreshAnalysis() }
-        .onChange(of: showEngine) { _, _ in refreshAnalysis() }
+        .onChange(of: controller.state) { _, _ in refreshAnalysis() }
+        .onChange(of: showEngine) { _, on in
+            services.settings.playOverlayOn = on
+            refreshAnalysis()
+        }
+        .onChange(of: analysis?.current(for: controller.board.fen)) { _, _ in updateArrows() }
     }
 
     private func refreshAnalysis() {
@@ -248,6 +257,21 @@ struct GameScreen: View {
         } else {
             analysis.stop()
         }
+        updateArrows()
+    }
+
+    /// Best-move arrows from the analysis engine, drawn on the app's own board only.
+    private func updateArrows() {
+        guard showAnalysis, let snap = analysis?.current(for: controller.board.fen) else {
+            if !controller.board.arrows.isEmpty { controller.board.arrows = [] }
+            return
+        }
+        let arrows: [BoardArrow] = snap.lines.prefix(services.settings.arrowCount).enumerated().compactMap { index, line in
+            guard let uci = line.pv.first, let from = Square.index(uci.prefix(2)), let to = Square.index(uci.dropFirst(2).prefix(2))
+            else { return nil }
+            return BoardArrow(from: from, to: to, weight: index == 0 ? 1 : 0.5)
+        }
+        if arrows != controller.board.arrows { controller.board.arrows = arrows }
     }
 
     /// Live analysis only where the session policy allows it, only when the user asked for

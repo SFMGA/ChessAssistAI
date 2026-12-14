@@ -113,3 +113,9 @@ comes from a game that is still being played.
 2. On a device: run the engine benchmarks, play against each engine, try the camera on a
    real board, and capture a game from another app.
 3. Collect a licensed photo dataset and train the piece classifier.
+
+## Play vs AI analysis overlay (default on)
+
+- Arrows (best lines from an engine that is not one of the players), evaluation bar, Maia human-move percentages and engine lines are shown from the first move in games against the computer. One toggle hides them; the choice is stored (Settings › Board › "Analysis overlay on in Play vs AI").
+- Policy unchanged: the overlay exists only on the app's own board and only where `capabilitiesFor` allows live analysis. Two-person games and recording sessions never show it.
+- Status: compiled and UI-tested only if the latest CI run says so; not tried on a device.

@@ -31,6 +31,23 @@ final class ChessAssistAIUITests: XCTestCase {
         app.buttons["square-e4"].tap()
         XCTAssertTrue(app.staticTexts["1. e4"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["exportPGN"].exists)
+        // Two people playing: the policy keeps the analysis overlay off.
+        XCTAssertFalse(app.switches["overlayToggle"].exists)
+    }
+
+    func testOverlayIsOnByDefaultAgainstTheComputer() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.tabBars.buttons["Play"].tap()
+        let start = app.buttons["startGameButton"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        try XCTSkipUnless(start.isEnabled, "no computer opponent available in this build")
+        start.tap()
+        let toggle = app.switches["overlayToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
     }
 
     func testLiveSessionsShowPolicy() {

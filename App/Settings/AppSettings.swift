@@ -18,6 +18,8 @@ final class AppSettings {
     var arrowCount: Int { didSet { defaults.set(arrowCount, forKey: "arrowCount") } }
     var highlightLastMove: Bool { didSet { defaults.set(highlightLastMove, forKey: "highlightLastMove") } }
     var showEvaluationBar: Bool { didSet { defaults.set(showEvaluationBar, forKey: "showEvalBar") } }
+    /// Play vs AI: show the analysis overlay (arrows, evaluation bar, human move percentages) from the first move.
+    var playOverlayOn: Bool { didSet { defaults.set(playOverlayOn, forKey: "playOverlayOn") } }
     var performanceProfile: PerformanceProfile { didSet { defaults.set(performanceProfile.rawValue, forKey: "performanceProfile") } }
     var customThreads: Int { didSet { defaults.set(customThreads, forKey: "customThreads") } }
     var customHashMB: Int { didSet { defaults.set(customHashMB, forKey: "customHashMB") } }
@@ -43,6 +45,7 @@ final class AppSettings {
         arrowCount = defaults.object(forKey: "arrowCount") as? Int ?? 3
         highlightLastMove = defaults.object(forKey: "highlightLastMove") as? Bool ?? true
         showEvaluationBar = defaults.object(forKey: "showEvalBar") as? Bool ?? true
+        playOverlayOn = defaults.object(forKey: "playOverlayOn") as? Bool ?? true
         performanceProfile = PerformanceProfile(rawValue: defaults.string(forKey: "performanceProfile") ?? "") ?? .balanced
         customThreads = defaults.object(forKey: "customThreads") as? Int ?? 2
         customHashMB = defaults.object(forKey: "customHashMB") as? Int ?? 64
@@ -65,7 +68,7 @@ final class AppSettings {
     func export() -> [String: String] {
         var out: [String: String] = [:]
         for key in ["boardTheme", "pieceStyle", "arrowColor", "arrowThickness", "arrowOpacity", "arrowCount", "highlightLastMove",
-                    "showEvalBar", "performanceProfile", "customThreads", "customHashMB", "customFPS", "defaultEngine",
+                    "showEvalBar", "playOverlayOn", "performanceProfile", "customThreads", "customHashMB", "customFPS", "defaultEngine",
                     "trainingRating", "trainingPersonality", "playerName", "useOpeningBook", "bookMaxPly", "bookHumanBlend",
                     "bookRecentPenalty", "bookMinWeight"] {
             if let value = defaults.object(forKey: key) { out[key] = "\(value)" }
@@ -80,6 +83,7 @@ final class AppSettings {
         if let v = values["arrowThickness"].flatMap(Double.init) { arrowThickness = min(0.4, max(0.05, v)) }
         if let v = values["arrowOpacity"].flatMap(Double.init) { arrowOpacity = min(1, max(0.1, v)) }
         if let v = values["arrowCount"].flatMap(Int.init) { arrowCount = min(5, max(0, v)) }
+        if let v = values["playOverlayOn"].flatMap(Bool.init) { playOverlayOn = v }
         if let v = values["performanceProfile"], let p = PerformanceProfile(rawValue: v) { performanceProfile = p }
         if let v = values["customThreads"].flatMap(Int.init) { customThreads = min(8, max(1, v)) }
         if let v = values["customHashMB"].flatMap(Int.init) { customHashMB = min(1024, max(16, v)) }

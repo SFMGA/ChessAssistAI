@@ -25,6 +25,7 @@ struct SettingsView: View {
                 Picker("Pieces", selection: $settings.pieceStyle) { ForEach(PieceStyle.allCases) { Text($0.name).tag($0) } }
                 Toggle("Highlight last move", isOn: $settings.highlightLastMove)
                 Toggle("Evaluation bar", isOn: $settings.showEvaluationBar)
+                Toggle("Analysis overlay on in Play vs AI", isOn: $settings.playOverlayOn)
             }
             Section("Analysis arrows") {
                 ColorPicker("Arrow colour", selection: Binding(
