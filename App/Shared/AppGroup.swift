@@ -3,10 +3,34 @@ import Foundation
 /// Data shared between the app and the broadcast upload extension through the App Group
 /// container. Requires the App Group entitlement on both targets (needs a signing team).
 enum AppGroup {
-    static let identifier = "group.com.example.chessassist"
+    /// The group set in project.yml. Re-signing tools may replace it with a group of their
+    /// own, so the one actually granted is looked up in the embedded provisioning profile.
+    static let configuredIdentifier = "group.com.example.chessassist"
+
+    static let identifier: String = {
+        let candidates = [configuredIdentifier] + provisionedGroups().sorted {
+            // Prefer a group derived from ours when the profile lists several.
+            $0.contains("chessassist") && !$1.contains("chessassist")
+        }
+        return candidates.first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
+            ?? configuredIdentifier
+    }()
 
     static var container: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
+    }
+
+    /// App Groups listed in this bundle's embedded.mobileprovision (a signed property list).
+    static func provisionedGroups() -> [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound),
+                                                                      format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any]
+        else { return [] }
+        return entitlements["com.apple.security.application-groups"] as? [String] ?? []
     }
 
     /// State written by the extension while it records a captured game.

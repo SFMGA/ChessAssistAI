@@ -35,9 +35,16 @@ struct ScreenCaptureView: View {
 
                 if AppGroup.container == nil {
                     Card {
-                        Text("Screen capture needs the App Group entitlement").font(.headline)
-                        Text("This build was signed without the shared container \(AppGroup.identifier). Sign the app and its broadcast extension with a team that has this App Group to use screen capture.")
+                        Text("Record with iOS Screen Recording instead").font(.headline)
+                        Text("This copy of the app was signed without a shared App Group, so the live recorder cannot pass moves back to the app. The result is the same this way:")
                             .font(.footnote)
+                        Text("1. Start iOS Screen Recording in Control Center before the first move.\n2. Play the game in the other app.\n3. Stop the recording and import the video here.")
+                            .font(.footnote)
+                        NavigationLink("Import a screen recording") { VideoImportView() }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("importScreenRecording")
+                        Text("For the live recorder, sign the app and its extension with a profile that includes an App Group (looked for \(AppGroup.configuredIdentifier) and the groups in the profile).")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 } else if !finished {
                     setupCard

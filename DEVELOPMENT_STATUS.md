@@ -59,8 +59,8 @@ Xcode 16.4.
 | 4–5 | 13-class photo piece classifier | Unavailable | — | No dataset; training script written, not run |
 | 6 | Digital board: locate board in screenshot, orientation, templates, learning | Limited | vision_tests + synthetic evaluation | Needs one start-position screenshot per board style. Real app screenshots unmeasured |
 | 6 | Screenshot / photo import to a position | Written | — | Uses the same recogniser; the user confirms or edits the position |
-| 6 | Video import to a game | Written | — | Uses the same recogniser and synchroniser |
-| 6 | Screen capture (ReplayKit broadcast extension) | Written | — | **Recording only.** Needs App Group signing |
+| 6 | Video import to a game (including iOS Screen Recording videos) | Written | — | Uses a board profile, or learns the pieces from the video's first steady start position (orientation detected by piece brightness; 32/32 on synthetic boards) |
+| 6 | Screen capture (ReplayKit broadcast extension) | Written | — | **Recording only.** Needs an App Group in the signing profile (the configured one or any group the profile grants). Without one, the screen offers iOS Screen Recording + video import |
 | 7 | Session policy | Verified (C++) | analysis_tests | See the table below |
 | 7 | Display modes Normal, Professional, Board, Presentation, Training | Written | — | Camera and Recording are separate screens (Live tab), not display modes |
 | 7 | Offline play vs AI, engine vs engine, two players on one device, clocks | Written | — | — |

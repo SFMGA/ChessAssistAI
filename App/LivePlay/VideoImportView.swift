@@ -29,7 +29,9 @@ enum VideoGameReader {
         var warnings: [String]
     }
 
-    static func read(url: URL, calibration: GrayImage, startFEN: String, framesPerSecond: Double = 2,
+    /// calibration: a saved board profile, or nil to calibrate from the video itself (the
+    /// first steady frame with a board must then show the start position).
+    static func read(url: URL, calibration: GrayImage?, startFEN: String, framesPerSecond: Double = 2,
                      progress: @escaping (Double) -> Void) async throws -> Output {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
@@ -45,7 +47,8 @@ enum VideoGameReader {
         guard reader.startReading() else { throw ChessError(message: reader.error?.localizedDescription ?? "Cannot read the video.") }
 
         let start = startFEN.isEmpty ? try ChessGame() : try ChessGame(fen: startFEN)
-        let classifier = try DigitalPieceClassifier(calibration: calibration)
+        var classifier: DigitalPieceClassifier?
+        if let calibration { classifier = try DigitalPieceClassifier(calibration: calibration) }
         let sync = LiveSynchronizer(start: start, stableFrames: 2)
         var location: (x: Int, y: Int, size: Int)?
         var flipped: Bool?
@@ -63,6 +66,19 @@ enum VideoGameReader {
             if location == nil { location = BoardVision.locateDigitalBoard(gray) }
             guard let loc = location,
                   var rectified = BoardVision.warp(gray, corners: BoardVision.corners(x: loc.x, y: loc.y, size: loc.size)) else { continue }
+            guard let classifier else {
+                // Self-calibration: wait for two identical frames, then learn the pieces from
+                // the start position, turning the board if Black is at the bottom.
+                if let last = previous, BoardVision.meanAbsoluteDifference(last, rectified) < 3 {
+                    let turn = blackAtBottom(rectified)
+                    if turn { rectified = rotated(rectified) }
+                    classifier = try DigitalPieceClassifier(calibration: rectified, placement: start.placement)
+                    flipped = turn
+                    frames += 1
+                }
+                previous = rectified
+                continue
+            }
             if flipped == nil {
                 let normal = classifier.classify(rectified).confidence.reduce(0, +)
                 let rotated = GrayImage(width: rectified.width, height: rectified.height, pixels: rectified.pixels.reversed())
@@ -91,7 +107,36 @@ enum VideoGameReader {
             if Task.isCancelled { break }
         }
         if location == nil { warnings.append("No chessboard was found in the video.") }
+        else if classifier == nil { warnings.append("The board never stayed still in the start position, so the pieces could not be learned. Start recording before the first move, or create a board profile.") }
         return Output(game: sync.game(), framesRead: frames, warnings: warnings)
+    }
+
+    static func rotated(_ image: GrayImage) -> GrayImage {
+        GrayImage(width: image.width, height: image.height, pixels: image.pixels.reversed())
+    }
+
+    /// In the start position, the two bottom ranks hold one side's pieces and the two top
+    /// ranks the other's, on the same pattern of light and dark squares. White pieces are
+    /// drawn lighter than Black ones, so a darker bottom half means Black is at the bottom.
+    static func blackAtBottom(_ image: GrayImage) -> Bool {
+        let cell = image.width / 8
+        func pieceBrightness(rows: [Int]) -> Double {
+            var total = 0.0
+            var count = 0
+            for row in rows {
+                for column in 0..<8 {
+                    // Centre half of the square, where the piece is drawn.
+                    for y in (row * cell + cell / 4)..<(row * cell + 3 * cell / 4) {
+                        for x in (column * cell + cell / 4)..<(column * cell + 3 * cell / 4) {
+                            total += Double(image.pixels[y * image.width + x])
+                            count += 1
+                        }
+                    }
+                }
+            }
+            return count > 0 ? total / Double(count) : 0
+        }
+        return pieceBrightness(rows: [6, 7]) < pieceBrightness(rows: [0, 1])
     }
 }
 
@@ -113,12 +158,13 @@ struct VideoImportView: View {
         Form {
             Section("Board style") {
                 let digital = profiles.filter { $0.kind == "digital" }
-                if digital.isEmpty {
-                    Text("Create a board profile first (Analyze › Import screenshot).").font(.footnote)
-                } else {
-                    Picker("Profile", selection: $selectedProfileID) {
-                        ForEach(digital) { Text($0.name).tag(Optional($0.id)) }
-                    }
+                Picker("Profile", selection: $selectedProfileID) {
+                    Text("Learn from the video").tag(UUID?.none)
+                    ForEach(digital) { Text($0.name).tag(Optional($0.id)) }
+                }
+                if selectedProfileID == nil {
+                    Text("Start the recording before the first move: the pieces are learned from the start position.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 TextField("Start position FEN (empty = standard)", text: $startFEN)
                     .font(.system(.footnote, design: .monospaced))
@@ -127,7 +173,7 @@ struct VideoImportView: View {
             }
             Section("Recording") {
                 PhotosPicker("Choose a screen recording", selection: $item, matching: .videos)
-                    .disabled(profiles.isEmpty || running)
+                    .disabled(running)
                 if running { ProgressView(value: progress) }
                 if !message.isEmpty { Text(message).font(.footnote) }
                 ForEach(warnings.prefix(20), id: \.self) { Text($0).font(.caption).foregroundStyle(Theme.warning) }
@@ -153,7 +199,7 @@ struct VideoImportView: View {
 
     private func process(_ item: PhotosPickerItem?) async {
         guard let item else { return }
-        guard let profile = profiles.first(where: { $0.id == selectedProfileID }) ?? profiles.first(where: { $0.kind == "digital" }) else { return }
+        let profile = profiles.first(where: { $0.id == selectedProfileID })
         running = true
         defer { running = false }
         message = "Reading video…"
@@ -164,7 +210,7 @@ struct VideoImportView: View {
             }
             defer { try? FileManager.default.removeItem(at: movie.url) }
             let size = BoardVision.rectifiedSize
-            let calibration = GrayImage(width: size, height: size, pixels: [UInt8](profile.calibrationImage))
+            let calibration = profile.map { GrayImage(width: size, height: size, pixels: [UInt8]($0.calibrationImage)) }
             let fen = startFEN.trimmingCharacters(in: .whitespacesAndNewlines)
             let output = try await Task.detached(priority: .userInitiated) {
                 try await VideoGameReader.read(url: movie.url, calibration: calibration, startFEN: fen) { value in
