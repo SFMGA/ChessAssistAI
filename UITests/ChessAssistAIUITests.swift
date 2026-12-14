@@ -25,10 +25,10 @@ final class ChessAssistAIUITests: XCTestCase {
             app.buttons["Human"].firstMatch.tap()
         }
         app.buttons["startGameButton"].tap()
-        let e2 = app.otherElements["square-e2"]
-        XCTAssertTrue(e2.waitForExistence(timeout: 5))
+        let e2 = app.buttons["square-e2"]
+        XCTAssertTrue(e2.waitForExistence(timeout: 5), "board squares are not exposed")
         e2.tap()
-        app.otherElements["square-e4"].tap()
+        app.buttons["square-e4"].tap()
         XCTAssertTrue(app.staticTexts["1. e4"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["exportPGN"].exists)
     }
@@ -46,7 +46,14 @@ final class ChessAssistAIUITests: XCTestCase {
         app.tabBars.buttons["More"].tap()
         app.buttons["enginesLink"].tap()
         XCTAssertTrue(app.navigationBars["Engines"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Komodo Dragon 3.3"].exists || app.staticTexts["KOMODO DRAGON 3.3"].exists)
+        // Komodo is the last engine in a long list: scroll until its section is on screen.
+        let komodo = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Komodo Dragon 3.3'")).firstMatch
+        var swipes = 0
+        while !komodo.exists && swipes < 12 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(komodo.exists, "Komodo entry not found in the engine list")
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["settingsLink"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
@@ -61,6 +68,7 @@ final class ChessAssistAIUITests: XCTestCase {
         field.tap()
         field.typeText("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
         app.buttons["Load"].tap()
-        XCTAssertTrue(app.otherElements["square-e2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["square-e2"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["square-e2"].label, "e2, white pawn")
     }
 }

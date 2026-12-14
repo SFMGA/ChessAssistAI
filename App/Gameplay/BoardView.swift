@@ -8,6 +8,12 @@ struct BoardView: View {
     var showCoordinates = true
     var uncertainSquares: Set<Int> = []
 
+    private func squareDescription(_ square: Int) -> String {
+        let name = Square.name(square)
+        guard let piece = model.pieces[square] else { return "\(name), empty" }
+        return "\(name), \(piece.color == .white ? "white" : "black") \(String(describing: piece.kind))"
+    }
+
     var body: some View {
         let settings = services.settings
         GeometryReader { geometry in
@@ -38,6 +44,11 @@ struct BoardView: View {
                                 .frame(width: cell, height: cell)
                                 .contentShape(Rectangle())
                                 .onTapGesture { model.tap(square) }
+                                // One accessible button per square (VoiceOver and UI tests).
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(squareDescription(square))
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { model.tap(square) }
                                 .accessibilityIdentifier("square-\(Square.name(square))")
                             }
                         }
