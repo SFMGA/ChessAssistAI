@@ -18,8 +18,8 @@ let package = Package(
             name: "EngineKit",
             dependencies: ["ChessEngines", .product(name: "ChessCore", package: "ChessCore")],
             path: "Sources/EngineKit",
-            linkerSettings: [.linkedLibrary("c++")],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [.linkedLibrary("c++")]
         ),
         .testTarget(
             name: "EngineKitTests",
